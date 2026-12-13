@@ -1,0 +1,21 @@
+[project]
+name = "dema-millor"
+version = "0.1.0"
+description = "Personalised, explainable MS symptom evolution & hidden-cost tracker for #bitsxlaMarato 2026"
+requires-python = ">=3.11"
+dependencies = [
+    "cryptography>=51.0.1",
+    "matplotlib>=3.11.2",
+    "numpy>=2.0",
+    "requests>=2.32",
+    "streamlit>=1.40",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

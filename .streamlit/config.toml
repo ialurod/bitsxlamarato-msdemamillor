@@ -1,0 +1,16 @@
+# Visual theme for the whole app: light and calm instead of the default dark.
+# Palette "Verd aigua" (teal): calm + health, and it does not clash with the
+# orange/red used for long waits. All options: `uv run streamlit config show`.
+
+[theme]
+base = "light"
+# Teal. Dark enough that white text on buttons has good contrast (about 5:1).
+primaryColor = "#2F7A78"
+backgroundColor = "#F4F9F8"           # very light mint instead of pure white
+secondaryBackgroundColor = "#E5F0EE"  # inputs, cards and boxes
+textColor = "#22302F"
+borderColor = "#D3E5E2"
+showWidgetBorder = true
+baseRadius = "0.75rem"                # softer, rounder corners
+# Atkinson Hyperlegible: free font (SIL OFL) designed for people with low vision.
+font = "Atkinson Hyperlegible:https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap"
