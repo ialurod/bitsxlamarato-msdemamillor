@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from src.db import DEFAULT_DB_PATH, get_connection, reset_db
+from src.weather import geocode_city, get_location, refresh_weather, save_location
 
 import streamlit as st
 
@@ -95,6 +96,27 @@ def render_consent_tab(db_path: Path | str = DEFAULT_DB_PATH)->None:
         )
         st.success("Preferències de consentiment desades.")
         st.rerun()
+
+    st.divider()
+    st.subheader("📍 Ubicació meteorològica")
+    loc = get_location(db_path)
+    st.caption(f"Ubicació actual: **{loc['city']}** ({loc['lat']:.2f}, {loc['lon']:.2f})")
+    with st.form("location_form"):
+        city_query = st.text_input("Ciutat", value=loc["city"])
+        loc_saved = st.form_submit_button("Actualitza ubicació")
+    if loc_saved:
+        resolved = geocode_city(city_query)
+        if resolved is None:
+            st.error("No s'ha trobat aquesta ciutat. Prova-ho amb un altre nom.")
+        else:
+            name, lat, lon = resolved
+            save_location(name, lat, lon, db_path)
+            try:
+                refresh_weather(db_path, lat=lat, lon=lon)
+            except Exception:
+                pass
+            st.success(f"Ubicació actualitzada a **{name}**.")
+            st.rerun()
 
     st.divider()
     st.subheader("Zona de perill")

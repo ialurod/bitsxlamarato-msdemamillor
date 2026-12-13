@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -112,14 +113,98 @@ def get_cached(day: str, db_path: Path | str = DEFAULT_DB_PATH) -> dict | None:
     return dict(row) if row else None
 
 
+GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
+
+LOCATION_SCHEMA = """
+CREATE TABLE IF NOT EXISTS user_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    city TEXT NOT NULL DEFAULT 'Barcelona',
+    lat REAL NOT NULL DEFAULT 41.39,
+    lon REAL NOT NULL DEFAULT 2.17
+);
+"""
+
+PRESET_CITIES: dict[str, tuple[float, float]] = {
+    "Barcelona": (41.39, 2.17),
+    "Girona": (41.98, 2.82),
+    "Lleida": (41.62, 0.62),
+    "Tarragona": (41.12, 1.24),
+    "Madrid": (40.42, -3.70),
+    "València": (39.47, -0.38),
+}
+
+
+def get_location(db_path: Path | str = DEFAULT_DB_PATH) -> dict:
+    """Retorna la ciutat, latitud i longitud configurades (Barcelona per defecte)."""
+    with get_connection(db_path) as conn:
+        conn.execute(LOCATION_SCHEMA)
+        conn.execute("INSERT OR IGNORE INTO user_settings (id) VALUES (1)")
+        conn.commit()
+        row = conn.execute("SELECT city, lat, lon FROM user_settings WHERE id = 1").fetchone()
+    return dict(row)
+
+
+def save_location(city: str, lat: float, lon: float, db_path: Path | str = DEFAULT_DB_PATH) -> None:
+    """Desa la ubicació i esborra la memòria cau antiga perquè es descarregui la nova."""
+    with get_connection(db_path) as conn:
+        conn.execute(LOCATION_SCHEMA)
+        conn.execute(
+            """
+            INSERT INTO user_settings (id, city, lat, lon)
+            VALUES (1, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                city = excluded.city,
+                lat = excluded.lat,
+                lon = excluded.lon
+            """,
+            (city, float(lat), float(lon)),
+        )
+        try:
+            conn.execute("DELETE FROM weather_cache")
+        except sqlite3.OperationalError:
+            pass
+        conn.commit()
+
+
+def geocode_city(query: str) -> tuple[str, float, float] | None:
+    """Cerca coordenades via Open-Meteo Geocoding API (amb fallback local si no hi ha xarxa)."""
+    cleaned = query.strip()
+    if not cleaned:
+        return None
+    for preset_name, (p_lat, p_lon) in PRESET_CITIES.items():
+        if cleaned.lower() == preset_name.lower():
+            return preset_name, p_lat, p_lon
+    try:
+        resp = requests.get(
+            GEOCODING_URL,
+            params={"name": cleaned, "count": 1, "language": "ca", "format": "json"},
+            timeout=5,
+        )
+        resp.raise_for_status()
+        results = resp.json().get("results") or []
+        if results:
+            top = results[0]
+            label = top["name"]
+            if top.get("country"):
+                label = f"{label}, {top['country']}"
+            return label, float(top["latitude"]), float(top["longitude"])
+    except requests.RequestException:
+        pass
+    return None
+
+
 def refresh_weather(
     db_path: Path | str = DEFAULT_DB_PATH,
-    lat: float = DEFAULT_LAT,
-    lon: float = DEFAULT_LON,
+    lat: float | None = None,
+    lon: float | None = None,
     past_days: int = 30,
     forecast_days: int = 2,
 ) -> int:
     """Descarrega, processa i desa. Retorna quants dies s'han desat."""
+    if lat is None or lon is None:
+        loc = get_location(db_path)
+        lat = float(loc["lat"])
+        lon = float(loc["lon"])
     daily = fetch_daily(lat, lon, past_days, forecast_days)
 
     first_day = date.fromisoformat(daily["time"][0])
